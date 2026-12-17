@@ -85,7 +85,7 @@ bash scripts/release.sh v1.0.0-beta --debug
 
 ### Automated GitHub Actions Releases
 
-Every push to `main`/`master` (including syncing changes directly from AI Studio) or any pushed `v*` tag automatically triggers `.github/workflows/release.yml`, which runs tests, compiles the APK/AAB, generates SHA-256 checksums, and publishes a new GitHub Release (`v<versionName>.<run_number>` on branch pushes). Configure optional repository secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` to sign CI releases automatically (falls back to a debug APK if signing secrets are not set).
+Every push to `main`/`master` (including syncing changes directly from AI Studio) or any pushed `v*` tag automatically triggers `.github/workflows/release-apk.yml`, which runs unit tests, builds the APK, uploads a build artifact, and publishes a GitHub Release (`v1.0.<run_number>` on branch pushes). Configure optional repository secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` to sign CI releases automatically (falls back to a debug APK if signing secrets are not set).
 
 ---
 

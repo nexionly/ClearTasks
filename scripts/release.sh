@@ -147,9 +147,23 @@ if [[ "$BUILD_DEBUG" == false ]]; then
   fi
 fi
 
+# Materialize debug.keystore if needed (debug.keystore is gitignored)
+if [[ ! -f debug.keystore ]] && [[ -f debug.keystore.base64 ]]; then
+  echo "==> Decoding debug.keystore from debug.keystore.base64..."
+  base64 --decode debug.keystore.base64 > debug.keystore
+fi
+
 # Run unit tests before packaging
 echo "==> Running unit tests..."
-./gradlew :app:testDebugUnitTest
+GRADLE_CMD="./gradlew"
+if [[ ! -x "$GRADLE_CMD" ]]; then
+  if [[ -f "$GRADLE_CMD" ]]; then
+    chmod +x "$GRADLE_CMD"
+  else
+    GRADLE_CMD="gradle"
+  fi
+fi
+"$GRADLE_CMD" :app:testDebugUnitTest
 
 # Compile artifacts
 rm -rf "$RELEASE_DIR"
@@ -158,14 +172,14 @@ ARTIFACTS=()
 
 if [[ "$BUILD_DEBUG" == true ]]; then
   echo "==> Compiling debug APK..."
-  ./gradlew :app:assembleDebug
+  "$GRADLE_CMD" :app:assembleDebug
   APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
   APK_OUT="${RELEASE_DIR}/${APP_NAME}-${TAG}-debug.apk"
   cp "$APK_SRC" "$APK_OUT"
   ARTIFACTS+=("$APK_OUT")
 else
   echo "==> Compiling signed release APK..."
-  ./gradlew :app:assembleRelease
+  "$GRADLE_CMD" :app:assembleRelease
   APK_SRC="app/build/outputs/apk/release/app-release.apk"
   APK_OUT="${RELEASE_DIR}/${APP_NAME}-${TAG}.apk"
   cp "$APK_SRC" "$APK_OUT"
@@ -173,7 +187,7 @@ else
 
   if [[ "$APK_ONLY" == false ]]; then
     echo "==> Compiling signed release AAB..."
-    ./gradlew :app:bundleRelease
+    "$GRADLE_CMD" :app:bundleRelease
     AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
     AAB_OUT="${RELEASE_DIR}/${APP_NAME}-${TAG}.aab"
     cp "$AAB_SRC" "$AAB_OUT"
