@@ -2,17 +2,24 @@ name: Build and Publish Android Release
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.0.0)'
-        required: true
+        description: 'Optional release tag (defaults to version from app/build.gradle.kts)'
+        required: false
         type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   release:
@@ -21,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -31,6 +40,20 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve release tag
+        id: version
+        run: |
+          if [[ -n "${{ inputs.tag }}" ]]; then
+            TAG_NAME="${{ inputs.tag }}"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG_NAME="${{ github.ref_name }}"
+          else
+            VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+            VERSION_NAME="${VERSION_NAME:-1.0}"
+            TAG_NAME="v${VERSION_NAME}.${{ github.run_number }}"
+          fi
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
@@ -54,7 +77,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          TAG_NAME="${{ steps.version.outputs.tag }}"
           ./gradlew :app:assembleRelease :app:bundleRelease
           mkdir -p release-assets
           cp app/build/outputs/apk/release/app-release.apk "release-assets/ClearTasks-${TAG_NAME}.apk"
@@ -64,7 +87,7 @@ jobs:
       - name: Build debug APK (fallback when signing secrets are absent)
         if: steps.keystore.outputs.signed != 'true'
         run: |
-          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          TAG_NAME="${{ steps.version.outputs.tag }}"
           ./gradlew :app:assembleDebug
           mkdir -p release-assets
           cp app/build/outputs/apk/debug/app-debug.apk "release-assets/ClearTasks-${TAG_NAME}-debug.apk"
@@ -73,7 +96,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          name: ClearTasks ${{ inputs.tag || github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ClearTasks ${{ steps.version.outputs.tag }}
+          make_latest: true
           generate_release_notes: true
           files: release-assets/*
