@@ -63,24 +63,15 @@ jobs:
             TAG="v1.0.${RUN_NUMBER}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "code=$((1000 + RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "name=1.0.${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "release_signing=${HAS_RELEASE_KEYSTORE}" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare debug keystore (when release secrets are not configured)
+      - name: Verify release signing secrets
         if: steps.meta.outputs.release_signing != 'true'
         run: |
-          if [[ -f debug.keystore.base64 ]]; then
-            tr -d '\n\r ' < debug.keystore.base64 | base64 --decode > debug.keystore
-          else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          echo "Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not set" >&2
+          exit 1
 
       - name: Prepare release keystore (when GitHub Secrets are configured)
         if: steps.meta.outputs.release_signing == 'true'
@@ -99,16 +90,9 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle :app:assembleRelease
+          gradle :app:assembleRelease -PappVersionCode=${{ steps.meta.outputs.code }} -PappVersionName=${{ steps.meta.outputs.name }}
           mkdir -p release-dist
           cp app/build/outputs/apk/release/app-release.apk "release-dist/ClearTasks-${{ steps.meta.outputs.tag }}.apk"
-
-      - name: Build Debug APK
-        if: steps.meta.outputs.release_signing != 'true'
-        run: |
-          gradle :app:assembleDebug
-          mkdir -p release-dist
-          cp app/build/outputs/apk/debug/app-debug.apk "release-dist/ClearTasks-${{ steps.meta.outputs.tag }}.apk"
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
