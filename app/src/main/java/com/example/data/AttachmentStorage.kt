@@ -57,6 +57,44 @@ object AttachmentStorage {
         }
     }
 
+    suspend fun importLocalFile(
+        context: Context,
+        sourceFile: File,
+        displayName: String,
+        mimeType: String,
+        isImage: Boolean
+    ): SavedAttachmentFile? = withContext(Dispatchers.IO) {
+        if (!sourceFile.exists()) return@withContext null
+        val appContext = context.applicationContext
+        val safeFileName = displayName
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(64)
+            .ifBlank { "attachment" }
+
+        val dir = File(appContext.filesDir, ATTACHMENTS_DIR).apply {
+            if (!exists()) mkdirs()
+        }
+        val targetFile = File(dir, "${UUID.randomUUID()}_$safeFileName")
+
+        try {
+            sourceFile.inputStream().use { input ->
+                targetFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            SavedAttachmentFile(
+                displayName = displayName,
+                mimeType = mimeType,
+                localPath = targetFile.absolutePath,
+                sizeBytes = targetFile.length(),
+                isImage = isImage || mimeType.startsWith("image/", ignoreCase = true)
+            )
+        } catch (_: Exception) {
+            if (targetFile.exists()) targetFile.delete()
+            null
+        }
+    }
+
     fun deleteFile(localPath: String) {
         runCatching {
             val file = File(localPath)

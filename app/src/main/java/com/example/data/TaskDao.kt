@@ -33,8 +33,14 @@ interface TaskDao {
     @Query("DELETE FROM task_lists WHERE id = :listId")
     suspend fun deleteTaskListById(listId: Long)
 
+    @Query("DELETE FROM task_lists")
+    suspend fun deleteAllTaskLists()
+
     @Query("SELECT * FROM tasks ORDER BY position ASC, createdAt DESC")
     fun observeAllTasks(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks ORDER BY position ASC, createdAt DESC")
+    suspend fun getAllTasksSuspend(): List<TaskEntity>
 
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
     fun observeTaskById(taskId: Long): Flow<TaskEntity?>

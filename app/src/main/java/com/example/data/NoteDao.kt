@@ -12,6 +12,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAt DESC")
     fun observeAllNotes(): Flow<List<NoteEntity>>
 
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAt DESC")
+    suspend fun getAllNotesSuspend(): List<NoteEntity>
+
     @Query("SELECT * FROM notes WHERE id = :noteId LIMIT 1")
     suspend fun getNoteById(noteId: Long): NoteEntity?
 
@@ -24,6 +27,9 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id = :noteId")
     suspend fun deleteNoteById(noteId: Long)
 
+    @Query("DELETE FROM notes")
+    suspend fun deleteAllNotes()
+
     @Query("UPDATE notes SET isPinned = :pinned, updatedAt = :updatedAt WHERE id = :noteId")
     suspend fun setNotePinned(noteId: Long, pinned: Boolean, updatedAt: Long)
 
@@ -32,6 +38,9 @@ interface NoteDao {
 
     @Query("SELECT * FROM note_checklist_items ORDER BY position ASC, id ASC")
     fun observeAllChecklistItems(): Flow<List<NoteChecklistItemEntity>>
+
+    @Query("SELECT * FROM note_checklist_items ORDER BY position ASC, id ASC")
+    suspend fun getAllChecklistItemsSuspend(): List<NoteChecklistItemEntity>
 
     @Query("SELECT * FROM note_checklist_items WHERE noteId = :noteId ORDER BY position ASC, id ASC")
     suspend fun getChecklistItemsForNote(noteId: Long): List<NoteChecklistItemEntity>
@@ -60,6 +69,12 @@ interface AttachmentDao {
     @Query("SELECT * FROM attachments ORDER BY createdAt DESC")
     fun observeAllAttachments(): Flow<List<AttachmentEntity>>
 
+    @Query("SELECT * FROM attachments ORDER BY createdAt DESC")
+    suspend fun getAllAttachmentsSuspend(): List<AttachmentEntity>
+
+    @Query("SELECT * FROM attachments WHERE ownerType = :ownerType")
+    suspend fun getAttachmentsByOwnerType(ownerType: String): List<AttachmentEntity>
+
     @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId ORDER BY createdAt DESC")
     fun observeAttachmentsForOwner(ownerType: String, ownerId: Long): Flow<List<AttachmentEntity>>
 
@@ -74,4 +89,7 @@ interface AttachmentDao {
 
     @Query("DELETE FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId")
     suspend fun deleteAttachmentsForOwner(ownerType: String, ownerId: Long)
+
+    @Query("DELETE FROM attachments WHERE ownerType = :ownerType")
+    suspend fun deleteAttachmentsByOwnerType(ownerType: String)
 }

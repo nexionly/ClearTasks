@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -237,6 +238,7 @@ fun ListOptionsBottomSheet(
     canDeleteList: Boolean,
     hasCompletedTasks: Boolean,
     onRenameList: () -> Unit,
+    onExportList: () -> Unit,
     onDeleteList: () -> Unit,
     onDeleteCompleted: () -> Unit,
     onDismiss: () -> Unit
@@ -256,6 +258,12 @@ fun ListOptionsBottomSheet(
                 label = stringResource(R.string.action_rename_list),
                 tag = "option_rename_list",
                 onClick = onRenameList
+            )
+            SheetActionRow(
+                icon = Icons.Rounded.FileUpload,
+                label = stringResource(R.string.action_export_list),
+                tag = "option_export_list",
+                onClick = onExportList
             )
             if (hasCompletedTasks) {
                 SheetActionRow(

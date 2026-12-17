@@ -1,5 +1,12 @@
 package com.example.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -88,6 +95,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AttachmentEntity
+import com.example.data.DataTransferManager
+import com.example.data.ExportRequest
+import com.example.data.ParsedImportBundle
 import com.example.data.SwipeAction
 import com.example.data.SwipeSettings
 import com.example.data.TaskEntity
@@ -103,10 +113,30 @@ enum class AppWorkspace {
     NOTES
 }
 
+private data class CreateExportFileSpec(
+    val fileName: String,
+    val mimeType: String
+)
+
+private class CreateExportDocumentContract : ActivityResultContract<CreateExportFileSpec, Uri?>() {
+    override fun createIntent(context: Context, input: CreateExportFileSpec): Intent {
+        return Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = input.mimeType
+            putExtra(Intent.EXTRA_TITLE, input.fileName)
+        }
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
+        return if (resultCode == Activity.RESULT_OK) intent?.data else null
+    }
+}
+
 @Composable
 fun ClearTasksApp(
     viewModel: TasksViewModel,
     notesViewModel: NotesViewModel,
+    dataTransferManager: DataTransferManager,
     themeMode: ThemeMode,
     swipeSettings: SwipeSettings,
     onSelectThemeMode: (ThemeMode) -> Unit,
@@ -128,6 +158,12 @@ fun ClearTasksApp(
     var showSortSheet by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var exportSingleListId by remember { mutableStateOf<Long?>(null) }
+    var exportSingleListName by remember { mutableStateOf<String?>(null) }
+    var pendingSaveExportRequest by remember { mutableStateOf<ExportRequest?>(null) }
+    var pendingImportBundle by remember { mutableStateOf<ParsedImportBundle?>(null) }
+    var isTransferBusy by remember { mutableStateOf(false) }
 
     val taskCompletedMsg = stringResource(R.string.snackbar_task_completed)
     val taskDeletedMsg = stringResource(R.string.snackbar_task_deleted)
@@ -138,6 +174,54 @@ fun ClearTasksApp(
     val undoLabel = stringResource(R.string.action_undo)
     val pinRequestedMsg = stringResource(R.string.snackbar_widget_pin_requested)
     val pinManualMsg = stringResource(R.string.snackbar_widget_pin_manual)
+    val shareChooserTitle = stringResource(R.string.share_chooser_title)
+    val exportFailedMsg = stringResource(R.string.snackbar_export_failed)
+
+    val createExportFileLauncher = rememberLauncherForActivityResult(
+        contract = CreateExportDocumentContract()
+    ) { uri ->
+        val req = pendingSaveExportRequest
+        pendingSaveExportRequest = null
+        if (uri != null && req != null) {
+            isTransferBusy = true
+            scope.launch {
+                val res = dataTransferManager.exportToUri(uri, req)
+                isTransferBusy = false
+                showExportSheet = false
+                val message = res.fold(
+                    onSuccess = { stats ->
+                        context.getString(R.string.snackbar_export_success, stats.fileName)
+                    },
+                    onFailure = { exportFailedMsg }
+                )
+                snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+            }
+        }
+    }
+
+    val openImportFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            isTransferBusy = true
+            scope.launch {
+                val res = dataTransferManager.inspectImportUri(uri)
+                isTransferBusy = false
+                res.fold(
+                    onSuccess = { bundle ->
+                        pendingImportBundle = bundle
+                    },
+                    onFailure = { err ->
+                        val reason = err.message ?: "Unsupported file"
+                        snackbarHostState.showSnackbar(
+                            message = context.getString(R.string.snackbar_import_failed, reason),
+                            duration = SnackbarDuration.Long
+                        )
+                    }
+                )
+            }
+        }
+    }
 
     val todayFormatted = remember {
         SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
@@ -737,12 +821,19 @@ fun ClearTasksApp(
     }
 
     if (showOptionsSheet && uiState.currentList != null) {
+        val currentList = uiState.currentList!!
         ListOptionsBottomSheet(
             canDeleteList = uiState.canDeleteCurrentList,
             hasCompletedTasks = uiState.completedTasks.isNotEmpty(),
             onRenameList = {
                 showOptionsSheet = false
                 showRenameListDialog = true
+            },
+            onExportList = {
+                showOptionsSheet = false
+                exportSingleListId = currentList.id
+                exportSingleListName = currentList.name
+                showExportSheet = true
             },
             onDeleteList = {
                 showOptionsSheet = false
@@ -763,11 +854,133 @@ fun ClearTasksApp(
             onSelectThemeMode = onSelectThemeMode,
             onSelectSwipeRight = onSelectSwipeRight,
             onSelectSwipeLeft = onSelectSwipeLeft,
+            onExportDataClick = {
+                showSettingsSheet = false
+                exportSingleListId = null
+                exportSingleListName = null
+                showExportSheet = true
+            },
+            onImportDataClick = {
+                showSettingsSheet = false
+                openImportFileLauncher.launch(arrayOf("*/*"))
+            },
             onAddWidgetClick = {
                 showSettingsSheet = false
                 requestPinWidget()
             },
             onDismiss = { showSettingsSheet = false }
+        )
+    }
+
+    if (showExportSheet) {
+        val singleTasks = remember(exportSingleListId, uiState.allTasks) {
+            exportSingleListId?.let { listId ->
+                uiState.allTasks.filter { it.listId == listId }
+            }.orEmpty()
+        }
+        val singleAttCount = remember(singleTasks, taskAttachments) {
+            singleTasks.sumOf { taskAttachments[it.id]?.size ?: 0 }
+        }
+        ExportBottomSheet(
+            singleListId = exportSingleListId,
+            singleListName = exportSingleListName,
+            singleListTaskCount = singleTasks.size,
+            singleListAttachmentCount = singleAttCount,
+            totalListCount = uiState.taskLists.size,
+            totalTaskCount = uiState.allTasks.size,
+            totalNoteCount = notesUiState.allNotes.size,
+            isBusy = isTransferBusy,
+            onSaveToFile = { request ->
+                pendingSaveExportRequest = request
+                val fileName = dataTransferManager.buildSuggestedFileName(request)
+                createExportFileLauncher.launch(
+                    CreateExportFileSpec(fileName = fileName, mimeType = request.format.mimeType)
+                )
+            },
+            onShareFile = { request ->
+                isTransferBusy = true
+                scope.launch {
+                    val res = dataTransferManager.exportToShareableFile(request)
+                    isTransferBusy = false
+                    showExportSheet = false
+                    res.fold(
+                        onSuccess = { (file, _) ->
+                            val launched = dataTransferManager.launchShareIntent(
+                                activityContext = context,
+                                file = file,
+                                mimeType = request.format.mimeType,
+                                title = shareChooserTitle
+                            )
+                            if (!launched) {
+                                snackbarHostState.showSnackbar(
+                                    message = exportFailedMsg,
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        },
+                        onFailure = {
+                            snackbarHostState.showSnackbar(
+                                message = exportFailedMsg,
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    )
+                }
+            },
+            onDismiss = { showExportSheet = false }
+        )
+    }
+
+    val importBundle = pendingImportBundle
+    if (importBundle != null) {
+        ImportConfirmationSheet(
+            bundle = importBundle,
+            isBusy = isTransferBusy,
+            onConfirmImport = { strategy, importTasks, importNotes ->
+                isTransferBusy = true
+                scope.launch {
+                    val res = dataTransferManager.executeImport(
+                        bundle = importBundle,
+                        strategy = strategy,
+                        importTasks = importTasks,
+                        importNotes = importNotes
+                    )
+                    isTransferBusy = false
+                    pendingImportBundle = null
+                    val message = res.fold(
+                        onSuccess = { summary ->
+                            if (summary.skippedDuplicates > 0) {
+                                context.getString(
+                                    R.string.snackbar_import_success_with_skipped,
+                                    summary.tasksImported,
+                                    summary.notesImported,
+                                    summary.skippedDuplicates
+                                )
+                            } else {
+                                context.getString(
+                                    R.string.snackbar_import_success,
+                                    summary.tasksImported,
+                                    summary.notesImported
+                                )
+                            }
+                        },
+                        onFailure = { err ->
+                            context.getString(
+                                R.string.snackbar_import_failed,
+                                err.message ?: "Error"
+                            )
+                        }
+                    )
+                    snackbarHostState.showSnackbar(
+                        message = message,
+                        duration = SnackbarDuration.Long
+                    )
+                }
+            },
+            onDismiss = {
+                dataTransferManager.cleanupBundle(importBundle)
+                pendingImportBundle = null
+            }
         )
     }
 }

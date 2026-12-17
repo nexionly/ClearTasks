@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClearTasksDatabase
+import com.example.data.DataTransferManager
 import com.example.data.NoteRepository
 import com.example.data.TaskRepository
 import com.example.data.ThemeMode
@@ -26,12 +27,14 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: TasksViewModel
     private lateinit var notesViewModel: NotesViewModel
+    private lateinit var dataTransferManager: DataTransferManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         val database = ClearTasksDatabase.getInstance(applicationContext)
+        dataTransferManager = DataTransferManager(applicationContext, database)
         val repository = TaskRepository(applicationContext, database.taskDao())
         val noteRepository = NoteRepository(
             context = applicationContext,
@@ -80,6 +83,7 @@ class MainActivity : ComponentActivity() {
                 ClearTasksApp(
                     viewModel = viewModel,
                     notesViewModel = notesViewModel,
+                    dataTransferManager = dataTransferManager,
                     themeMode = themeMode,
                     swipeSettings = swipeSettings,
                     onSelectThemeMode = { mode ->
