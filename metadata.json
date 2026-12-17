@@ -1,0 +1,6 @@
+{
+  "name": "ClearTasks",
+  "description": "A clean task manager with multiple task lists, starred priorities, due dates, cloud sync, and an interactive home screen widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

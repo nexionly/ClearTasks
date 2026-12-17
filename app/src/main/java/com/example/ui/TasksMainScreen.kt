@@ -1,0 +1,747 @@
+package com.example.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.widget.TasksWidgetUpdater
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ClearTasksApp(
+    viewModel: TasksViewModel
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var showCreateListDialog by remember { mutableStateOf(false) }
+    var showRenameListDialog by remember { mutableStateOf(false) }
+    var showDeleteListDialog by remember { mutableStateOf(false) }
+    var showSortSheet by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
+
+    val taskCompletedMsg = stringResource(R.string.snackbar_task_completed)
+    val taskDeletedMsg = stringResource(R.string.snackbar_task_deleted)
+    val completedClearedMsg = stringResource(R.string.snackbar_completed_cleared)
+    val undoLabel = stringResource(R.string.action_undo)
+    val pinRequestedMsg = stringResource(R.string.snackbar_widget_pin_requested)
+    val pinManualMsg = stringResource(R.string.snackbar_widget_pin_manual)
+
+    val todayFormatted = remember {
+        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.snackbarMessages.collect { message ->
+            when (message) {
+                is SnackbarMessage.TaskCompleted -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = taskCompletedMsg,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoTaskCompleted(message.taskId)
+                    }
+                }
+                is SnackbarMessage.TaskDeleted -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = taskDeletedMsg,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.restoreDeletedTask(message.task)
+                    }
+                }
+                SnackbarMessage.CompletedCleared -> {
+                    snackbarHostState.showSnackbar(
+                        message = completedClearedMsg,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestPinWidget() {
+        val requested = TasksWidgetUpdater.requestPinWidget(context)
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = if (requested) pinRequestedMsg else pinManualMsg,
+                duration = SnackbarDuration.Long
+            )
+        }
+    }
+
+    val editingTask = uiState.editingTask
+    if (editingTask != null) {
+        TaskDetailScreen(
+            task = editingTask,
+            taskLists = uiState.taskLists,
+            onUpdateTask = viewModel::updateTask,
+            onToggleComplete = viewModel::toggleTaskCompleted,
+            onDeleteTask = viewModel::deleteTask,
+            onBack = viewModel::closeTaskDetail
+        )
+        return
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            ) {
+                // Editorial left-aligned header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = todayFormatted,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Surface(
+                        onClick = { requestPinWidget() },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("pin_widget_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Widgets,
+                                contentDescription = stringResource(R.string.pin_widget_content_description),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.widget_pill_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                // Sculpted pill-based list switcher (distinct from underlined tabs)
+                if (uiState.taskLists.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "pill_starred") {
+                            val selected = uiState.selectedTab is SelectedTab.Starred
+                            ListPillItem(
+                                label = stringResource(R.string.starred_tab_title),
+                                selected = selected,
+                                isStarredPill = true,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (selected) {
+                                            Icons.Rounded.Star
+                                        } else {
+                                            Icons.Rounded.StarOutline
+                                        },
+                                        contentDescription = null,
+                                        tint = if (selected) {
+                                            MaterialTheme.colorScheme.onTertiary
+                                        } else {
+                                            MaterialTheme.colorScheme.tertiary
+                                        },
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = { viewModel.selectTab(SelectedTab.Starred) },
+                                modifier = Modifier.testTag("tab_starred")
+                            )
+                        }
+
+                        items(
+                            items = uiState.taskLists,
+                            key = { "pill_list_${it.id}" }
+                        ) { list ->
+                            val selected = (uiState.selectedTab as? SelectedTab.UserList)?.listId == list.id
+                            ListPillItem(
+                                label = list.name,
+                                selected = selected,
+                                isStarredPill = false,
+                                leadingIcon = null,
+                                onClick = { viewModel.selectTab(SelectedTab.UserList(list.id)) },
+                                modifier = Modifier.testTag("tab_list_${list.id}")
+                            )
+                        }
+
+                        item(key = "pill_new_list") {
+                            Surface(
+                                onClick = { showCreateListDialog = true },
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("tab_new_list")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.new_list_tab),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { viewModel.openQuickAdd() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(20.dp),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.add_task_content_description),
+                        modifier = Modifier.size(22.dp)
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.new_task_placeholder),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
+                modifier = Modifier.testTag("add_task_fab")
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp),
+                contentPadding = PaddingValues(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 8.dp,
+                    bottom = 100.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "list_section_header") {
+                    ListSectionHeader(
+                        title = if (uiState.selectedTab is SelectedTab.Starred) {
+                            stringResource(R.string.starred_tab_title)
+                        } else {
+                            uiState.currentList?.name ?: stringResource(R.string.default_list_name)
+                        },
+                        activeCount = uiState.activeTasks.size,
+                        isUserList = uiState.currentList != null,
+                        onSortClick = { showSortSheet = true },
+                        onMoreClick = { showOptionsSheet = true }
+                    )
+                }
+
+                if (uiState.activeTasks.isEmpty()) {
+                    item(key = "empty_tasks_card") {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            EmptyTasksView(
+                                isStarredTab = uiState.selectedTab is SelectedTab.Starred,
+                                hasCompletedTasks = uiState.completedTasks.isNotEmpty()
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = uiState.activeTasks,
+                        key = { "active_${it.id}" }
+                    ) { task ->
+                        TaskRowItem(
+                            task = task,
+                            listLabel = if (uiState.selectedTab is SelectedTab.Starred) {
+                                uiState.listNameById[task.listId]
+                            } else {
+                                null
+                            },
+                            onToggleComplete = { viewModel.toggleTaskCompleted(task) },
+                            onToggleStar = { viewModel.toggleTaskStarred(task) },
+                            onClick = { viewModel.openTaskDetail(task.id) },
+                            elevatedCard = true,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+
+                if (uiState.completedTasks.isNotEmpty()) {
+                    item(key = "completed_tasks_card") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        CompletedTasksCard(
+                            completedTasks = uiState.completedTasks,
+                            expanded = uiState.isCompletedExpanded,
+                            listNameById = if (uiState.selectedTab is SelectedTab.Starred) {
+                                uiState.listNameById
+                            } else {
+                                emptyMap()
+                            },
+                            onToggleExpand = viewModel::toggleCompletedSection,
+                            onToggleComplete = viewModel::toggleTaskCompleted,
+                            onTaskClick = { viewModel.openTaskDetail(it.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val quickAdd = uiState.quickAddRequest
+    if (quickAdd != null) {
+        QuickAddTaskSheet(
+            taskLists = uiState.taskLists,
+            request = quickAdd,
+            onSave = { listId, title, details, dueDateMillis, isStarred ->
+                viewModel.addTask(listId, title, details, dueDateMillis, isStarred)
+            },
+            onDismiss = viewModel::dismissQuickAdd
+        )
+    }
+
+    if (showCreateListDialog) {
+        CreateOrRenameListDialog(
+            title = stringResource(R.string.dialog_create_list_title),
+            initialName = "",
+            onDismiss = { showCreateListDialog = false },
+            onConfirm = { name ->
+                viewModel.createList(name)
+                showCreateListDialog = false
+            }
+        )
+    }
+
+    if (showRenameListDialog && uiState.currentList != null) {
+        CreateOrRenameListDialog(
+            title = stringResource(R.string.dialog_rename_list_title),
+            initialName = uiState.currentList!!.name,
+            onDismiss = { showRenameListDialog = false },
+            onConfirm = { newName ->
+                viewModel.renameCurrentList(newName)
+                showRenameListDialog = false
+            }
+        )
+    }
+
+    if (showDeleteListDialog && uiState.currentList != null) {
+        DeleteListConfirmDialog(
+            listName = uiState.currentList!!.name,
+            onDismiss = { showDeleteListDialog = false },
+            onConfirm = {
+                viewModel.deleteCurrentList()
+                showDeleteListDialog = false
+            }
+        )
+    }
+
+    if (showSortSheet && uiState.currentList != null) {
+        SortOrderBottomSheet(
+            currentSortOrder = uiState.currentList!!.sortOrderEnum,
+            onSelectSortOrder = { order ->
+                viewModel.updateCurrentListSortOrder(order)
+                showSortSheet = false
+            },
+            onDismiss = { showSortSheet = false }
+        )
+    }
+
+    if (showOptionsSheet && uiState.currentList != null) {
+        ListOptionsBottomSheet(
+            canDeleteList = uiState.canDeleteCurrentList,
+            hasCompletedTasks = uiState.completedTasks.isNotEmpty(),
+            onRenameList = {
+                showOptionsSheet = false
+                showRenameListDialog = true
+            },
+            onDeleteList = {
+                showOptionsSheet = false
+                showDeleteListDialog = true
+            },
+            onDeleteCompleted = {
+                showOptionsSheet = false
+                viewModel.deleteCompletedInCurrentList()
+            },
+            onPinWidget = {
+                showOptionsSheet = false
+                requestPinWidget()
+            },
+            onDismiss = { showOptionsSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun ListPillItem(
+    label: String,
+    selected: Boolean,
+    isStarredPill: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerColor = when {
+        selected && isStarredPill -> MaterialTheme.colorScheme.tertiary
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val contentColor = when {
+        selected && isStarredPill -> MaterialTheme.colorScheme.onTertiary
+        selected -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val border = if (selected) {
+        null
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        border = border,
+        modifier = modifier.minimumInteractiveComponentSize()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListSectionHeader(
+    title: String,
+    activeCount: Int,
+    isUserList: Boolean,
+    onSortClick: () -> Unit,
+    onMoreClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 0.dp, top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (activeCount > 0) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = activeCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+        if (isUserList) {
+            IconButton(
+                onClick = onSortClick,
+                modifier = Modifier.testTag("sort_tasks_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapVert,
+                    contentDescription = stringResource(R.string.sort_tasks_content_description),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            IconButton(
+                onClick = onMoreClick,
+                modifier = Modifier.testTag("list_options_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.list_options_content_description),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyTasksView(
+    isStarredTab: Boolean,
+    hasCompletedTasks: Boolean
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp, vertical = 34.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = painterResource(
+                id = if (isStarredTab) {
+                    R.drawable.img_starred_empty_amber_1797513444911
+                } else {
+                    R.drawable.img_tasks_empty_sage_1797513444784
+                }
+            ),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(210.dp)
+                .height(158.dp)
+                .clip(RoundedCornerShape(20.dp))
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = when {
+                isStarredTab -> stringResource(R.string.empty_starred_title)
+                hasCompletedTasks -> stringResource(R.string.empty_all_done_title)
+                else -> stringResource(R.string.empty_list_title)
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = when {
+                isStarredTab -> stringResource(R.string.empty_starred_subtitle)
+                hasCompletedTasks -> stringResource(R.string.empty_all_done_subtitle)
+                else -> stringResource(R.string.empty_list_subtitle)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun CompletedTasksCard(
+    completedTasks: List<com.example.data.TaskEntity>,
+    expanded: Boolean,
+    listNameById: Map<Long, String>,
+    onToggleExpand: () -> Unit,
+    onToggleComplete: (com.example.data.TaskEntity) -> Unit,
+    onTaskClick: (com.example.data.TaskEntity) -> Unit
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "completed_chevron"
+    )
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("completed_section_header"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircleOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.completed_section_format, completedTasks.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    completedTasks.forEach { task ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        )
+                        TaskRowItem(
+                            task = task,
+                            listLabel = listNameById[task.listId],
+                            onToggleComplete = { onToggleComplete(task) },
+                            onToggleStar = {},
+                            onClick = { onTaskClick(task) },
+                            elevatedCard = false
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+        }
+    }
+}
