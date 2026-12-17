@@ -1,20 +1,31 @@
 package com.example
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClearTasksDatabase
+import com.example.data.NoteRepository
 import com.example.data.TaskRepository
+import com.example.data.ThemeMode
+import com.example.data.ThemePreferences
 import com.example.ui.ClearTasksApp
+import com.example.ui.NotesViewModel
 import com.example.ui.TasksViewModel
 import com.example.ui.theme.ClearTasksTheme
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: TasksViewModel
+    private lateinit var notesViewModel: NotesViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,18 +33,65 @@ class MainActivity : ComponentActivity() {
 
         val database = ClearTasksDatabase.getInstance(applicationContext)
         val repository = TaskRepository(applicationContext, database.taskDao())
+        val noteRepository = NoteRepository(
+            context = applicationContext,
+            noteDao = database.noteDao(),
+            attachmentDao = database.attachmentDao()
+        )
         viewModel = ViewModelProvider(
             this,
             TasksViewModel.Factory(repository)
         )[TasksViewModel::class.java]
+        notesViewModel = ViewModelProvider(
+            this,
+            NotesViewModel.Factory(noteRepository)
+        )[NotesViewModel::class.java]
 
         if (savedInstanceState == null) {
             dispatchWidgetIntent(intent)
         }
 
         setContent {
-            ClearTasksTheme {
-                ClearTasksApp(viewModel = viewModel)
+            val themeMode by ThemePreferences
+                .observeThemeMode(applicationContext)
+                .collectAsStateWithLifecycle()
+            val swipeSettings by ThemePreferences
+                .observeSwipeSettings(applicationContext)
+                .collectAsStateWithLifecycle()
+            val useDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(useDarkTheme) {
+                val barStyle = if (useDarkTheme) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
+
+            ClearTasksTheme(darkTheme = useDarkTheme) {
+                ClearTasksApp(
+                    viewModel = viewModel,
+                    notesViewModel = notesViewModel,
+                    themeMode = themeMode,
+                    swipeSettings = swipeSettings,
+                    onSelectThemeMode = { mode ->
+                        ThemePreferences.setThemeMode(applicationContext, mode)
+                    },
+                    onSelectSwipeRight = { action ->
+                        ThemePreferences.setSwipeRightAction(applicationContext, action)
+                    },
+                    onSelectSwipeLeft = { action ->
+                        ThemePreferences.setSwipeLeftAction(applicationContext, action)
+                    }
+                )
             }
         }
     }

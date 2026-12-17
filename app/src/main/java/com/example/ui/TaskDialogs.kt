@@ -239,7 +239,6 @@ fun ListOptionsBottomSheet(
     onRenameList: () -> Unit,
     onDeleteList: () -> Unit,
     onDeleteCompleted: () -> Unit,
-    onPinWidget: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -275,16 +274,6 @@ fun ListOptionsBottomSheet(
                     onClick = onDeleteList
                 )
             }
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-            SheetActionRow(
-                icon = Icons.Rounded.Widgets,
-                label = stringResource(R.string.action_add_widget),
-                tag = "option_add_widget",
-                onClick = onPinWidget
-            )
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -30,20 +32,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,9 +67,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,36 +87,66 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.AttachmentEntity
+import com.example.data.SwipeAction
+import com.example.data.SwipeSettings
+import com.example.data.TaskEntity
+import com.example.data.ThemeMode
 import com.example.widget.TasksWidgetUpdater
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class AppWorkspace {
+    TASKS,
+    NOTES
+}
+
 @Composable
 fun ClearTasksApp(
-    viewModel: TasksViewModel
+    viewModel: TasksViewModel,
+    notesViewModel: NotesViewModel,
+    themeMode: ThemeMode,
+    swipeSettings: SwipeSettings,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectSwipeRight: (SwipeAction) -> Unit,
+    onSelectSwipeLeft: (SwipeAction) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val notesUiState by notesViewModel.uiState.collectAsStateWithLifecycle()
+    val taskAttachments by notesViewModel.taskAttachments.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    var workspace by rememberSaveable { mutableStateOf(AppWorkspace.TASKS) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
     var showCreateListDialog by remember { mutableStateOf(false) }
     var showRenameListDialog by remember { mutableStateOf(false) }
     var showDeleteListDialog by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
 
     val taskCompletedMsg = stringResource(R.string.snackbar_task_completed)
     val taskDeletedMsg = stringResource(R.string.snackbar_task_deleted)
     val completedClearedMsg = stringResource(R.string.snackbar_completed_cleared)
+    val noteArchivedMsg = stringResource(R.string.snackbar_note_archived)
+    val noteDeletedMsg = stringResource(R.string.snackbar_note_deleted)
+    val attachmentOpenErrorMsg = stringResource(R.string.snackbar_attachment_open_error)
     val undoLabel = stringResource(R.string.action_undo)
     val pinRequestedMsg = stringResource(R.string.snackbar_widget_pin_requested)
     val pinManualMsg = stringResource(R.string.snackbar_widget_pin_manual)
 
     val todayFormatted = remember {
         SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
+    }
+
+    LaunchedEffect(uiState.quickAddRequest, uiState.editingTask) {
+        if (uiState.quickAddRequest != null || uiState.editingTask != null) {
+            workspace = AppWorkspace.TASKS
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -137,6 +182,44 @@ fun ClearTasksApp(
         }
     }
 
+    LaunchedEffect(notesViewModel) {
+        notesViewModel.snackbarMessages.collect { message ->
+            when (message) {
+                is NoteSnackbarMessage.NoteArchived -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = noteArchivedMsg,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        notesViewModel.undoArchive(message.noteId)
+                    }
+                }
+                is NoteSnackbarMessage.NoteDeleted -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = noteDeletedMsg,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        notesViewModel.restoreDeletedNote(message.details)
+                    }
+                }
+                NoteSnackbarMessage.AttachmentOpenError -> {
+                    snackbarHostState.showSnackbar(
+                        message = attachmentOpenErrorMsg,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteTaskWithCleanup(task: TaskEntity) {
+        notesViewModel.deleteAttachmentsForTask(task.id)
+        viewModel.deleteTask(task)
+    }
+
     fun requestPinWidget() {
         val requested = TasksWidgetUpdater.requestPinWidget(context)
         scope.launch {
@@ -152,78 +235,156 @@ fun ClearTasksApp(
         TaskDetailScreen(
             task = editingTask,
             taskLists = uiState.taskLists,
+            attachments = taskAttachments[editingTask.id].orEmpty(),
             onUpdateTask = viewModel::updateTask,
             onToggleComplete = viewModel::toggleTaskCompleted,
-            onDeleteTask = viewModel::deleteTask,
+            onDeleteTask = ::deleteTaskWithCleanup,
+            onAddAttachment = notesViewModel::addTaskAttachment,
+            onRemoveAttachment = notesViewModel::removeAttachment,
+            onAttachmentOpenFailed = notesViewModel::notifyAttachmentOpenFailed,
             onBack = viewModel::closeTaskDetail
         )
         return
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-            ) {
-                // Editorial left-aligned header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = todayFormatted,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+    val editingNote = notesUiState.editingNote
+    if (editingNote != null) {
+        NoteEditorScreen(
+            noteDetails = editingNote,
+            onSaveAndClose = notesViewModel::saveAndCloseNote,
+            onSaveDraft = notesViewModel::saveNoteDraft,
+            onArchiveToggle = notesViewModel::toggleNoteArchived,
+            onDelete = notesViewModel::deleteNote,
+            onAddAttachment = notesViewModel::addNoteAttachment,
+            onRemoveAttachment = notesViewModel::removeAttachment,
+            onAttachmentOpenFailed = notesViewModel::notifyAttachmentOpenFailed
+        )
+        return
+    }
 
-                    Surface(
-                        onClick = { requestPinWidget() },
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        ),
+    if (showGlobalSearch) {
+        GlobalSearchScreen(
+            allTasks = uiState.allTasks,
+            listNameById = uiState.listNameById,
+            taskAttachments = taskAttachments,
+            allNotes = notesUiState.allNotes,
+            onOpenTask = { taskId ->
+                showGlobalSearch = false
+                workspace = AppWorkspace.TASKS
+                viewModel.openTaskDetail(taskId)
+            },
+            onOpenNote = { noteId ->
+                showGlobalSearch = false
+                workspace = AppWorkspace.NOTES
+                notesViewModel.openNote(noteId)
+            },
+            onClose = { showGlobalSearch = false }
+        )
+        return
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useNavigationRail) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    NavigationRailItem(
+                        selected = workspace == AppWorkspace.TASKS,
+                        onClick = { workspace = AppWorkspace.TASKS },
+                        icon = {
+                            Icon(
+                                imageVector = if (workspace == AppWorkspace.TASKS) {
+                                    Icons.Rounded.TaskAlt
+                                } else {
+                                    Icons.Outlined.TaskAlt
+                                },
+                                contentDescription = stringResource(R.string.workspace_tasks)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.workspace_tasks)) },
+                        modifier = Modifier.testTag("nav_workspace_tasks")
+                    )
+                    NavigationRailItem(
+                        selected = workspace == AppWorkspace.NOTES,
+                        onClick = { workspace = AppWorkspace.NOTES },
+                        icon = {
+                            Icon(
+                                imageVector = if (workspace == AppWorkspace.NOTES) {
+                                    Icons.Rounded.StickyNote2
+                                } else {
+                                    Icons.Outlined.StickyNote2
+                                },
+                                contentDescription = stringResource(R.string.workspace_notes)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.workspace_notes)) },
+                        modifier = Modifier.testTag("nav_workspace_notes")
+                    )
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                contentWindowInsets = WindowInsets.safeDrawing,
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                topBar = {
+                    Column(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("pin_widget_button")
+                            .fillMaxWidth()
+                            .statusBarsPadding()
                     ) {
+                        // Editorial left-aligned header
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Widgets,
-                                contentDescription = stringResource(R.string.pin_widget_content_description),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.widget_pill_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = todayFormatted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
-                // Sculpted pill-based list switcher (distinct from underlined tabs)
-                if (uiState.taskLists.isNotEmpty()) {
+                            IconButton(
+                                onClick = { showGlobalSearch = true },
+                                modifier = Modifier.testTag("global_search_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = stringResource(R.string.search_content_description),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showSettingsSheet = true },
+                                modifier = Modifier.testTag("settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.settings_content_description),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+
+                        // Sculpted pill-based list switcher (Tasks workspace only)
+                        if (workspace == AppWorkspace.TASKS && uiState.taskLists.isNotEmpty()) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
@@ -304,114 +465,216 @@ fun ClearTasksApp(
                 }
             }
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { viewModel.openQuickAdd() },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(20.dp),
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.add_task_content_description),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.new_task_placeholder),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                },
-                modifier = Modifier.testTag("add_task_fab")
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 8.dp,
-                    bottom = 100.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item(key = "list_section_header") {
-                    ListSectionHeader(
-                        title = if (uiState.selectedTab is SelectedTab.Starred) {
-                            stringResource(R.string.starred_tab_title)
-                        } else {
-                            uiState.currentList?.name ?: stringResource(R.string.default_list_name)
+        bottomBar = {
+            if (!useNavigationRail) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    NavigationBarItem(
+                        selected = workspace == AppWorkspace.TASKS,
+                        onClick = { workspace = AppWorkspace.TASKS },
+                        icon = {
+                            Icon(
+                                imageVector = if (workspace == AppWorkspace.TASKS) {
+                                    Icons.Rounded.TaskAlt
+                                } else {
+                                    Icons.Outlined.TaskAlt
+                                },
+                                contentDescription = stringResource(R.string.workspace_tasks)
+                            )
                         },
-                        activeCount = uiState.activeTasks.size,
-                        isUserList = uiState.currentList != null,
-                        onSortClick = { showSortSheet = true },
-                        onMoreClick = { showOptionsSheet = true }
+                        label = { Text(stringResource(R.string.workspace_tasks)) },
+                        modifier = Modifier.testTag("nav_workspace_tasks")
+                    )
+                    NavigationBarItem(
+                        selected = workspace == AppWorkspace.NOTES,
+                        onClick = { workspace = AppWorkspace.NOTES },
+                        icon = {
+                            Icon(
+                                imageVector = if (workspace == AppWorkspace.NOTES) {
+                                    Icons.Rounded.StickyNote2
+                                } else {
+                                    Icons.Outlined.StickyNote2
+                                },
+                                contentDescription = stringResource(R.string.workspace_notes)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.workspace_notes)) },
+                        modifier = Modifier.testTag("nav_workspace_notes")
                     )
                 }
+            }
+        },
+        floatingActionButton = {
+            if (workspace == AppWorkspace.TASKS) {
+                ExtendedFloatingActionButton(
+                    onClick = { viewModel.openQuickAdd() },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(20.dp),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_task_content_description),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.new_task_placeholder),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    },
+                    modifier = Modifier.testTag("add_task_fab")
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = { notesViewModel.createAndOpenNote(isChecklist = true) },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("add_checklist_note_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckBox,
+                            contentDescription = stringResource(R.string.new_checklist_cd),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { notesViewModel.createAndOpenNote(isChecklist = false) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = RoundedCornerShape(20.dp),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.new_note_label),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.new_note_label),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        modifier = Modifier.testTag("add_note_fab")
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        if (workspace == AppWorkspace.NOTES) {
+            NotesWorkspaceContent(
+                uiState = notesUiState,
+                onSelectArchivedFilter = notesViewModel::setShowArchived,
+                onOpenNote = notesViewModel::openNote,
+                modifier = Modifier.padding(innerPadding)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp),
+                    contentPadding = PaddingValues(
+                        start = 18.dp,
+                        end = 18.dp,
+                        top = 8.dp,
+                        bottom = 100.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item(key = "list_section_header") {
+                        ListSectionHeader(
+                            title = if (uiState.selectedTab is SelectedTab.Starred) {
+                                stringResource(R.string.starred_tab_title)
+                            } else {
+                                uiState.currentList?.name ?: stringResource(R.string.default_list_name)
+                            },
+                            activeCount = uiState.activeTasks.size,
+                            isUserList = uiState.currentList != null,
+                            onSortClick = { showSortSheet = true },
+                            onMoreClick = { showOptionsSheet = true }
+                        )
+                    }
 
-                if (uiState.activeTasks.isEmpty()) {
-                    item(key = "empty_tasks_card") {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            EmptyTasksView(
-                                isStarredTab = uiState.selectedTab is SelectedTab.Starred,
-                                hasCompletedTasks = uiState.completedTasks.isNotEmpty()
+                    if (uiState.activeTasks.isEmpty()) {
+                        item(key = "empty_tasks_card") {
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                EmptyTasksView(
+                                    isStarredTab = uiState.selectedTab is SelectedTab.Starred,
+                                    hasCompletedTasks = uiState.completedTasks.isNotEmpty()
+                                )
+                            }
+                        }
+                    } else {
+                        items(
+                            items = uiState.activeTasks,
+                            key = { "active_${it.id}" }
+                        ) { task ->
+                            SwipeableTaskRow(
+                                task = task,
+                                listLabel = if (uiState.selectedTab is SelectedTab.Starred) {
+                                    uiState.listNameById[task.listId]
+                                } else {
+                                    null
+                                },
+                                swipeRightAction = swipeSettings.swipeRightAction,
+                                swipeLeftAction = swipeSettings.swipeLeftAction,
+                                onToggleComplete = { viewModel.toggleTaskCompleted(task) },
+                                onToggleStar = { viewModel.toggleTaskStarred(task) },
+                                onDelete = { deleteTaskWithCleanup(task) },
+                                onClick = { viewModel.openTaskDetail(task.id) },
+                                elevatedCard = true,
+                                attachmentCount = taskAttachments[task.id]?.size ?: 0,
+                                modifier = Modifier.animateItem()
                             )
                         }
                     }
-                } else {
-                    items(
-                        items = uiState.activeTasks,
-                        key = { "active_${it.id}" }
-                    ) { task ->
-                        TaskRowItem(
-                            task = task,
-                            listLabel = if (uiState.selectedTab is SelectedTab.Starred) {
-                                uiState.listNameById[task.listId]
-                            } else {
-                                null
-                            },
-                            onToggleComplete = { viewModel.toggleTaskCompleted(task) },
-                            onToggleStar = { viewModel.toggleTaskStarred(task) },
-                            onClick = { viewModel.openTaskDetail(task.id) },
-                            elevatedCard = true,
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-                }
 
-                if (uiState.completedTasks.isNotEmpty()) {
-                    item(key = "completed_tasks_card") {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        CompletedTasksCard(
-                            completedTasks = uiState.completedTasks,
-                            expanded = uiState.isCompletedExpanded,
-                            listNameById = if (uiState.selectedTab is SelectedTab.Starred) {
-                                uiState.listNameById
-                            } else {
-                                emptyMap()
-                            },
-                            onToggleExpand = viewModel::toggleCompletedSection,
-                            onToggleComplete = viewModel::toggleTaskCompleted,
-                            onTaskClick = { viewModel.openTaskDetail(it.id) }
-                        )
+                    if (uiState.completedTasks.isNotEmpty()) {
+                        item(key = "completed_tasks_card") {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            CompletedTasksCard(
+                                completedTasks = uiState.completedTasks,
+                                expanded = uiState.isCompletedExpanded,
+                                listNameById = if (uiState.selectedTab is SelectedTab.Starred) {
+                                    uiState.listNameById
+                                } else {
+                                    emptyMap()
+                                },
+                                taskAttachments = taskAttachments,
+                                swipeSettings = swipeSettings,
+                                onToggleExpand = viewModel::toggleCompletedSection,
+                                onToggleComplete = viewModel::toggleTaskCompleted,
+                                onDeleteTask = ::deleteTaskWithCleanup,
+                                onTaskClick = { viewModel.openTaskDetail(it.id) }
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
         }
     }
 
@@ -489,11 +752,22 @@ fun ClearTasksApp(
                 showOptionsSheet = false
                 viewModel.deleteCompletedInCurrentList()
             },
-            onPinWidget = {
-                showOptionsSheet = false
+            onDismiss = { showOptionsSheet = false }
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsBottomSheet(
+            currentThemeMode = themeMode,
+            swipeSettings = swipeSettings,
+            onSelectThemeMode = onSelectThemeMode,
+            onSelectSwipeRight = onSelectSwipeRight,
+            onSelectSwipeLeft = onSelectSwipeLeft,
+            onAddWidgetClick = {
+                showSettingsSheet = false
                 requestPinWidget()
             },
-            onDismiss = { showOptionsSheet = false }
+            onDismiss = { showSettingsSheet = false }
         )
     }
 }
@@ -669,12 +943,15 @@ private fun EmptyTasksView(
 
 @Composable
 private fun CompletedTasksCard(
-    completedTasks: List<com.example.data.TaskEntity>,
+    completedTasks: List<TaskEntity>,
     expanded: Boolean,
     listNameById: Map<Long, String>,
+    taskAttachments: Map<Long, List<AttachmentEntity>>,
+    swipeSettings: SwipeSettings,
     onToggleExpand: () -> Unit,
-    onToggleComplete: (com.example.data.TaskEntity) -> Unit,
-    onTaskClick: (com.example.data.TaskEntity) -> Unit
+    onToggleComplete: (TaskEntity) -> Unit,
+    onDeleteTask: (TaskEntity) -> Unit,
+    onTaskClick: (TaskEntity) -> Unit
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -726,18 +1003,24 @@ private fun CompletedTasksCard(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     completedTasks.forEach { task ->
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                        )
-                        TaskRowItem(
-                            task = task,
-                            listLabel = listNameById[task.listId],
-                            onToggleComplete = { onToggleComplete(task) },
-                            onToggleStar = {},
-                            onClick = { onTaskClick(task) },
-                            elevatedCard = false
-                        )
+                        key(task.id) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            )
+                            SwipeableTaskRow(
+                                task = task,
+                                listLabel = listNameById[task.listId],
+                                swipeRightAction = swipeSettings.swipeRightAction,
+                                swipeLeftAction = swipeSettings.swipeLeftAction,
+                                onToggleComplete = { onToggleComplete(task) },
+                                onToggleStar = {},
+                                onDelete = { onDeleteTask(task) },
+                                onClick = { onTaskClick(task) },
+                                elevatedCard = false,
+                                attachmentCount = taskAttachments[task.id]?.size ?: 0
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                 }

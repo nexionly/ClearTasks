@@ -13,9 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.R
 import com.example.data.ClearTasksDatabase
 import com.example.data.TaskRepository
+import com.example.data.ThemeMode
+import com.example.data.ThemePreferences
 import com.example.ui.QuickAddRequest
 import com.example.ui.QuickAddTaskSheet
 import com.example.ui.theme.ClearTasksTheme
@@ -38,7 +41,16 @@ class QuickAddWidgetActivity : ComponentActivity() {
         val requestedListId = intent.getLongExtra(EXTRA_LIST_ID, TasksWidgetPrefs.LIST_ID_UNSET)
 
         setContent {
-            ClearTasksTheme {
+            val themeMode by ThemePreferences
+                .observeThemeMode(appContext)
+                .collectAsStateWithLifecycle()
+            val useDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            ClearTasksTheme(darkTheme = useDarkTheme) {
                 val taskLists by repository.taskLists.collectAsStateWithLifecycle(initialValue = emptyList())
                 var resolvedDefaultListId by remember { mutableStateOf<Long?>(null) }
 

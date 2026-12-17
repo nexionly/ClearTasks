@@ -1,6 +1,11 @@
 package com.example.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AttachmentEntity
 import com.example.data.TaskDateUtils
 import com.example.data.TaskEntity
 import com.example.data.TaskListEntity
@@ -67,9 +76,13 @@ import com.example.data.TaskListEntity
 fun TaskDetailScreen(
     task: TaskEntity,
     taskLists: List<TaskListEntity>,
+    attachments: List<AttachmentEntity> = emptyList(),
     onUpdateTask: (TaskEntity) -> Unit,
     onToggleComplete: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
+    onAddAttachment: (Long, Uri) -> Unit = { _, _ -> },
+    onRemoveAttachment: (AttachmentEntity) -> Unit = {},
+    onAttachmentOpenFailed: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var title by remember(task.id) { mutableStateOf(task.title) }
@@ -93,6 +106,24 @@ fun TaskDetailScreen(
                     dueDateMillis = dueDateMillis
                 )
             )
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            persistEdits()
+            onAddAttachment(task.id, uri)
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            persistEdits()
+            onAddAttachment(task.id, uri)
         }
     }
 
@@ -179,9 +210,33 @@ fun TaskDetailScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        IconButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier.testTag("detail_add_photo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = stringResource(R.string.action_add_photo),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                            modifier = Modifier.testTag("detail_attach_file_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AttachFile,
+                                contentDescription = stringResource(R.string.action_attach_file),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Spacer(modifier = Modifier.weight(1f))
                         FilledTonalButton(
                             onClick = {
@@ -364,6 +419,63 @@ fun TaskDetailScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AttachFile,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    AssistChip(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.action_add_photo)) },
+                        modifier = Modifier.testTag("detail_add_photo_chip")
+                    )
+                    AssistChip(
+                        onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AttachFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.action_attach_file)) },
+                        modifier = Modifier.testTag("detail_attach_file_chip")
+                    )
+                }
+
+                if (attachments.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    AttachmentsSection(
+                        attachments = attachments,
+                        onRemoveAttachment = onRemoveAttachment,
+                        onOpenFailed = onAttachmentOpenFailed,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
