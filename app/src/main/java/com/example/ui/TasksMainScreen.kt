@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.AppThemeStyle
 import com.example.data.AttachmentEntity
 import com.example.data.DataTransferManager
 import com.example.data.ExportRequest
@@ -138,8 +139,11 @@ fun ClearTasksApp(
     notesViewModel: NotesViewModel,
     dataTransferManager: DataTransferManager,
     themeMode: ThemeMode,
+    themeStyle: AppThemeStyle,
+    isDarkTheme: Boolean,
     swipeSettings: SwipeSettings,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectThemeStyle: (AppThemeStyle) -> Unit,
     onSelectSwipeRight: (SwipeAction) -> Unit,
     onSelectSwipeLeft: (SwipeAction) -> Unit
 ) {
@@ -850,8 +854,11 @@ fun ClearTasksApp(
     if (showSettingsSheet) {
         SettingsBottomSheet(
             currentThemeMode = themeMode,
+            currentThemeStyle = themeStyle,
+            isDarkTheme = isDarkTheme,
             swipeSettings = swipeSettings,
             onSelectThemeMode = onSelectThemeMode,
+            onSelectThemeStyle = onSelectThemeStyle,
             onSelectSwipeRight = onSelectSwipeRight,
             onSelectSwipeLeft = onSelectSwipeLeft,
             onExportDataClick = {

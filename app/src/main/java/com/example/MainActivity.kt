@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
             val themeMode by ThemePreferences
                 .observeThemeMode(applicationContext)
                 .collectAsStateWithLifecycle()
+            val themeStyle by ThemePreferences
+                .observeThemeStyle(applicationContext)
+                .collectAsStateWithLifecycle()
             val swipeSettings by ThemePreferences
                 .observeSwipeSettings(applicationContext)
                 .collectAsStateWithLifecycle()
@@ -79,15 +82,23 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            ClearTasksTheme(darkTheme = useDarkTheme) {
+            ClearTasksTheme(
+                darkTheme = useDarkTheme,
+                themeStyle = themeStyle
+            ) {
                 ClearTasksApp(
                     viewModel = viewModel,
                     notesViewModel = notesViewModel,
                     dataTransferManager = dataTransferManager,
                     themeMode = themeMode,
+                    themeStyle = themeStyle,
+                    isDarkTheme = useDarkTheme,
                     swipeSettings = swipeSettings,
                     onSelectThemeMode = { mode ->
                         ThemePreferences.setThemeMode(applicationContext, mode)
+                    },
+                    onSelectThemeStyle = { style ->
+                        ThemePreferences.setThemeStyle(applicationContext, style)
                     },
                     onSelectSwipeRight = { action ->
                         ThemePreferences.setSwipeRightAction(applicationContext, action)

@@ -1,7 +1,10 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -39,21 +44,28 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AppThemeStyle
 import com.example.data.SwipeAction
 import com.example.data.SwipeSettings
 import com.example.data.ThemeMode
+import com.example.ui.theme.themeSwatchPreview
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsBottomSheet(
     currentThemeMode: ThemeMode,
+    currentThemeStyle: AppThemeStyle,
+    isDarkTheme: Boolean,
     swipeSettings: SwipeSettings,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectThemeStyle: (AppThemeStyle) -> Unit,
     onSelectSwipeRight: (SwipeAction) -> Unit,
     onSelectSwipeLeft: (SwipeAction) -> Unit,
     onExportDataClick: () -> Unit,
@@ -123,6 +135,73 @@ fun SettingsBottomSheet(
                         .weight(1f)
                         .testTag("theme_option_dark")
                 )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = stringResource(R.string.settings_theme_style_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemeStyleCard(
+                        style = AppThemeStyle.BOTANICAL,
+                        name = stringResource(R.string.theme_style_botanical_name),
+                        tagline = stringResource(R.string.theme_style_botanical_desc),
+                        selected = currentThemeStyle == AppThemeStyle.BOTANICAL,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { onSelectThemeStyle(AppThemeStyle.BOTANICAL) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_style_botanical")
+                    )
+                    ThemeStyleCard(
+                        style = AppThemeStyle.CITRUS_POP,
+                        name = stringResource(R.string.theme_style_citrus_name),
+                        tagline = stringResource(R.string.theme_style_citrus_desc),
+                        selected = currentThemeStyle == AppThemeStyle.CITRUS_POP,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { onSelectThemeStyle(AppThemeStyle.CITRUS_POP) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_style_citrus_pop")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemeStyleCard(
+                        style = AppThemeStyle.DREAMSCAPE,
+                        name = stringResource(R.string.theme_style_dreamscape_name),
+                        tagline = stringResource(R.string.theme_style_dreamscape_desc),
+                        selected = currentThemeStyle == AppThemeStyle.DREAMSCAPE,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { onSelectThemeStyle(AppThemeStyle.DREAMSCAPE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_style_dreamscape")
+                    )
+                    ThemeStyleCard(
+                        style = AppThemeStyle.EXECUTIVE,
+                        name = stringResource(R.string.theme_style_executive_name),
+                        tagline = stringResource(R.string.theme_style_executive_desc),
+                        selected = currentThemeStyle == AppThemeStyle.EXECUTIVE,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { onSelectThemeStyle(AppThemeStyle.EXECUTIVE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_style_executive")
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -442,6 +521,118 @@ private fun ThemeOptionTile(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeStyleCard(
+    style: AppThemeStyle,
+    name: String,
+    tagline: String,
+    selected: Boolean,
+    isDarkTheme: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val swatch = themeSwatchPreview(style, isDarkTheme)
+    val border = if (selected) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = border,
+        modifier = modifier.minimumInteractiveComponentSize()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            // Live miniature palette preview bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(swatch.canvas)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(swatch.primary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(swatch.secondary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(swatch.tertiary)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = tagline,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

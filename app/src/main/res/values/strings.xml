@@ -157,4 +157,13 @@
     <string name="import_strategy_replace_title">Replace existing data</string>
     <string name="import_strategy_replace_subtitle">Overwrite current items in the selected sections</string>
     <string name="action_import_confirm">Import</string>
+    <string name="settings_theme_style_label">Theme style</string>
+    <string name="theme_style_botanical_name">Botanical</string>
+    <string name="theme_style_botanical_desc">Calm &amp; warm</string>
+    <string name="theme_style_citrus_name">Citrus Pop</string>
+    <string name="theme_style_citrus_desc">Fun &amp; vibrant</string>
+    <string name="theme_style_dreamscape_name">Dreamscape</string>
+    <string name="theme_style_dreamscape_desc">Whimsical</string>
+    <string name="theme_style_executive_name">Executive</string>
+    <string name="theme_style_executive_desc">Professional</string>
 </resources>

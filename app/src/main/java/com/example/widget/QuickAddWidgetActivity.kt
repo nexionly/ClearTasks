@@ -44,13 +44,19 @@ class QuickAddWidgetActivity : ComponentActivity() {
             val themeMode by ThemePreferences
                 .observeThemeMode(appContext)
                 .collectAsStateWithLifecycle()
+            val themeStyle by ThemePreferences
+                .observeThemeStyle(appContext)
+                .collectAsStateWithLifecycle()
             val useDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
 
-            ClearTasksTheme(darkTheme = useDarkTheme) {
+            ClearTasksTheme(
+                darkTheme = useDarkTheme,
+                themeStyle = themeStyle
+            ) {
                 val taskLists by repository.taskLists.collectAsStateWithLifecycle(initialValue = emptyList())
                 var resolvedDefaultListId by remember { mutableStateOf<Long?>(null) }
 
