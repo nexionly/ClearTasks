@@ -24,6 +24,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :noteId LIMIT 1")
     suspend fun getNoteById(noteId: Long): NoteEntity?
 
+    @Query("SELECT * FROM notes WHERE id = :noteId LIMIT 1")
+    fun getNoteByIdBlocking(noteId: Long): NoteEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: NoteEntity): Long
 
@@ -53,6 +56,9 @@ interface NoteDao {
 
     @Query("SELECT * FROM note_checklist_items WHERE noteId = :noteId ORDER BY position ASC, id ASC")
     suspend fun getChecklistItemsForNote(noteId: Long): List<NoteChecklistItemEntity>
+
+    @Query("SELECT * FROM note_checklist_items WHERE noteId = :noteId ORDER BY position ASC, id ASC")
+    fun getChecklistItemsForNoteBlocking(noteId: Long): List<NoteChecklistItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChecklistItem(item: NoteChecklistItemEntity): Long
@@ -92,6 +98,9 @@ interface AttachmentDao {
 
     @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId")
     suspend fun getAttachmentsForOwner(ownerType: String, ownerId: Long): List<AttachmentEntity>
+
+    @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId")
+    fun getAttachmentsForOwnerBlocking(ownerType: String, ownerId: Long): List<AttachmentEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAttachment(attachment: AttachmentEntity): Long

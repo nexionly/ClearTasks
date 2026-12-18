@@ -35,6 +35,17 @@
             android:theme="@style/Theme.ClearTasks.QuickAddOverlay"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
+        <activity
+            android:name=".widget.NotesWidgetConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/widget_notes_configure_title"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.TasksWidgetProvider"
             android:exported="true">
