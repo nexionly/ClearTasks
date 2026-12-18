@@ -119,12 +119,29 @@ class MainActivity : ComponentActivity() {
 
     private fun dispatchWidgetIntent(intent: Intent?) {
         if (intent == null) return
+
+        val openNotesWorkspace = intent.getBooleanExtra(EXTRA_OPEN_NOTES_WORKSPACE, false)
+        val createNote = intent.getBooleanExtra(EXTRA_CREATE_NOTE, false)
+        val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1L).takeIf { it > 0L }
+
+        if (openNotesWorkspace || createNote || noteId != null) {
+            viewModel.closeTaskDetail()
+            viewModel.dismissQuickAdd()
+            notesViewModel.handleWidgetLaunch(
+                openNotesWorkspace = openNotesWorkspace,
+                createNote = createNote,
+                noteId = noteId
+            )
+            return
+        }
+
         val openQuickAdd = intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)
         val hasListId = intent.hasExtra(EXTRA_LIST_ID)
         val listId = if (hasListId) intent.getLongExtra(EXTRA_LIST_ID, 0L) else null
         val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L).takeIf { it > 0L }
 
         if (openQuickAdd || hasListId || taskId != null) {
+            notesViewModel.closeNoteEditor()
             viewModel.handleWidgetLaunch(
                 openQuickAdd = openQuickAdd,
                 listId = listId,
@@ -137,5 +154,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_QUICK_ADD = "extra_open_quick_add"
         const val EXTRA_LIST_ID = "extra_list_id"
         const val EXTRA_TASK_ID = "extra_task_id"
+        const val EXTRA_OPEN_NOTES_WORKSPACE = "extra_open_notes_workspace"
+        const val EXTRA_CREATE_NOTE = "extra_create_note"
+        const val EXTRA_NOTE_ID = "extra_note_id"
     }
 }

@@ -103,6 +103,7 @@ import com.example.data.SwipeAction
 import com.example.data.SwipeSettings
 import com.example.data.TaskEntity
 import com.example.data.ThemeMode
+import com.example.widget.NotesWidgetUpdater
 import com.example.widget.TasksWidgetUpdater
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -149,6 +150,7 @@ fun ClearTasksApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val notesUiState by notesViewModel.uiState.collectAsStateWithLifecycle()
+    val openNotesWorkspacePending by notesViewModel.openNotesWorkspacePending.collectAsStateWithLifecycle()
     val taskAttachments by notesViewModel.taskAttachments.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -233,7 +235,18 @@ fun ClearTasksApp(
 
     LaunchedEffect(uiState.quickAddRequest, uiState.editingTask) {
         if (uiState.quickAddRequest != null || uiState.editingTask != null) {
+            showGlobalSearch = false
             workspace = AppWorkspace.TASKS
+        }
+    }
+
+    LaunchedEffect(openNotesWorkspacePending, notesUiState.editingNote) {
+        if (openNotesWorkspacePending || notesUiState.editingNote != null) {
+            showGlobalSearch = false
+            workspace = AppWorkspace.NOTES
+            if (openNotesWorkspacePending) {
+                notesViewModel.consumeOpenNotesWorkspace()
+            }
         }
     }
 
@@ -310,6 +323,16 @@ fun ClearTasksApp(
 
     fun requestPinWidget() {
         val requested = TasksWidgetUpdater.requestPinWidget(context)
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = if (requested) pinRequestedMsg else pinManualMsg,
+                duration = SnackbarDuration.Long
+            )
+        }
+    }
+
+    fun requestPinNotesWidget() {
+        val requested = NotesWidgetUpdater.requestPinWidget(context)
         scope.launch {
             snackbarHostState.showSnackbar(
                 message = if (requested) pinRequestedMsg else pinManualMsg,
@@ -874,6 +897,10 @@ fun ClearTasksApp(
             onAddWidgetClick = {
                 showSettingsSheet = false
                 requestPinWidget()
+            },
+            onAddNotesWidgetClick = {
+                showSettingsSheet = false
+                requestPinNotesWidget()
             },
             onDismiss = { showSettingsSheet = false }
         )

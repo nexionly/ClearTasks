@@ -166,4 +166,14 @@
     <string name="theme_style_dreamscape_desc">Whimsical</string>
     <string name="theme_style_executive_name">Executive</string>
     <string name="theme_style_executive_desc">Professional</string>
+    <string name="widget_notes_label">ClearTasks Notes</string>
+    <string name="widget_notes_description">Browse your pinned and recent notes right from your home screen</string>
+    <string name="widget_notes_filter_all">All</string>
+    <string name="widget_notes_filter_pinned">Pinned</string>
+    <string name="widget_notes_add_cd">Create new note</string>
+    <string name="widget_notes_empty_text">No notes yet. Tap + to capture one.</string>
+    <string name="widget_notes_empty_pinned_text">No pinned notes yet. Tap Pinned to view all notes.</string>
+    <string name="action_add_notes_widget">Add notes widget to home screen</string>
+    <string name="settings_notes_widget_subtitle">View recent or pinned notes and capture ideas quickly</string>
+    <string name="widget_note_attachments_format">%1$d attachment(s)</string>
 </resources>

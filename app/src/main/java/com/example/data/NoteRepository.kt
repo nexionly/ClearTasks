@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.widget.NotesWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
@@ -49,7 +50,7 @@ class NoteRepository(
         isPinned: Boolean = false
     ): Long {
         val now = System.currentTimeMillis()
-        return noteDao.insertNote(
+        val id = noteDao.insertNote(
             NoteEntity(
                 title = title.trim(),
                 content = content.trim(),
@@ -61,6 +62,8 @@ class NoteRepository(
                 updatedAt = now
             )
         )
+        NotesWidgetUpdater.notifyAllWidgets(context)
+        return id
     }
 
     suspend fun saveNote(
@@ -89,18 +92,22 @@ class NoteRepository(
                 noteDao.insertChecklistItems(cleaned)
             }
         }
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun toggleNotePinned(noteId: Long, pinned: Boolean) {
         noteDao.setNotePinned(noteId, pinned, System.currentTimeMillis())
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun setNoteArchived(noteId: Long, archived: Boolean) {
         noteDao.setNoteArchived(noteId, archived, System.currentTimeMillis())
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun toggleChecklistItem(itemId: Long, checked: Boolean) {
         noteDao.setChecklistItemChecked(itemId, checked)
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun deleteNote(noteId: Long) {
@@ -108,6 +115,7 @@ class NoteRepository(
         attachments.forEach { AttachmentStorage.deleteFile(it.localPath) }
         attachmentDao.deleteAttachmentsForOwner(AttachmentOwnerType.NOTE.name, noteId)
         noteDao.deleteNoteById(noteId)
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun restoreNote(details: NoteWithDetails) {
@@ -124,6 +132,7 @@ class NoteRepository(
                 }
             )
         }
+        NotesWidgetUpdater.notifyAllWidgets(context)
     }
 
     suspend fun addAttachment(
@@ -142,12 +151,18 @@ class NoteRepository(
             isImage = saved.isImage
         )
         val id = attachmentDao.insertAttachment(entity)
+        if (ownerType == AttachmentOwnerType.NOTE) {
+            NotesWidgetUpdater.notifyAllWidgets(context)
+        }
         return entity.copy(id = id)
     }
 
     suspend fun removeAttachment(attachment: AttachmentEntity) {
         AttachmentStorage.deleteFile(attachment.localPath)
         attachmentDao.deleteAttachmentById(attachment.id)
+        if (attachment.ownerType == AttachmentOwnerType.NOTE.name) {
+            NotesWidgetUpdater.notifyAllWidgets(context)
+        }
     }
 
     suspend fun deleteAttachmentsForTask(taskId: Long) {

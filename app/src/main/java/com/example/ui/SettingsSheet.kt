@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -71,6 +72,7 @@ fun SettingsBottomSheet(
     onExportDataClick: () -> Unit,
     onImportDataClick: () -> Unit,
     onAddWidgetClick: () -> Unit,
+    onAddNotesWidgetClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -282,6 +284,16 @@ fun SettingsBottomSheet(
                 subtitle = stringResource(R.string.settings_widget_subtitle),
                 onClick = onAddWidgetClick,
                 modifier = Modifier.testTag("settings_add_widget_button")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsActionCard(
+                icon = Icons.Rounded.StickyNote2,
+                title = stringResource(R.string.action_add_notes_widget),
+                subtitle = stringResource(R.string.settings_notes_widget_subtitle),
+                onClick = onAddNotesWidgetClick,
+                modifier = Modifier.testTag("settings_add_notes_widget_button")
             )
         }
     }

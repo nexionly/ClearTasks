@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -41,6 +42,8 @@ class NotesViewModel(
 
     private val _showArchived = MutableStateFlow(false)
     private val _editingNoteId = MutableStateFlow<Long?>(null)
+    private val _openNotesWorkspacePending = MutableStateFlow(false)
+    val openNotesWorkspacePending: StateFlow<Boolean> = _openNotesWorkspacePending.asStateFlow()
 
     private val _snackbarMessages = MutableSharedFlow<NoteSnackbarMessage>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<NoteSnackbarMessage> = _snackbarMessages.asSharedFlow()
@@ -90,6 +93,30 @@ class NotesViewModel(
 
     fun openNote(noteId: Long) {
         _editingNoteId.value = noteId
+    }
+
+    fun closeNoteEditor() {
+        _editingNoteId.value = null
+    }
+
+    fun consumeOpenNotesWorkspace() {
+        _openNotesWorkspacePending.value = false
+    }
+
+    fun handleWidgetLaunch(
+        openNotesWorkspace: Boolean,
+        createNote: Boolean,
+        noteId: Long?
+    ) {
+        if (openNotesWorkspace || createNote || noteId != null) {
+            _openNotesWorkspacePending.value = true
+            _showArchived.value = false
+        }
+        when {
+            createNote -> createAndOpenNote(isChecklist = false)
+            noteId != null -> openNote(noteId)
+            openNotesWorkspace -> _editingNoteId.value = null
+        }
     }
 
     fun saveAndCloseNote(

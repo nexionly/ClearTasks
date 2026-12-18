@@ -15,6 +15,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAt DESC")
     suspend fun getAllNotesSuspend(): List<NoteEntity>
 
+    @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC")
+    fun getActiveNotesBlocking(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE isArchived = 0 AND isPinned = 1 ORDER BY updatedAt DESC")
+    fun getPinnedNotesBlocking(): List<NoteEntity>
+
     @Query("SELECT * FROM notes WHERE id = :noteId LIMIT 1")
     suspend fun getNoteById(noteId: Long): NoteEntity?
 
@@ -41,6 +47,9 @@ interface NoteDao {
 
     @Query("SELECT * FROM note_checklist_items ORDER BY position ASC, id ASC")
     suspend fun getAllChecklistItemsSuspend(): List<NoteChecklistItemEntity>
+
+    @Query("SELECT * FROM note_checklist_items ORDER BY position ASC, id ASC")
+    fun getAllChecklistItemsBlocking(): List<NoteChecklistItemEntity>
 
     @Query("SELECT * FROM note_checklist_items WHERE noteId = :noteId ORDER BY position ASC, id ASC")
     suspend fun getChecklistItemsForNote(noteId: Long): List<NoteChecklistItemEntity>
@@ -74,6 +83,9 @@ interface AttachmentDao {
 
     @Query("SELECT * FROM attachments WHERE ownerType = :ownerType")
     suspend fun getAttachmentsByOwnerType(ownerType: String): List<AttachmentEntity>
+
+    @Query("SELECT * FROM attachments WHERE ownerType = 'NOTE'")
+    fun getNoteAttachmentsBlocking(): List<AttachmentEntity>
 
     @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId ORDER BY createdAt DESC")
     fun observeAttachmentsForOwner(ownerType: String, ownerId: Long): Flow<List<AttachmentEntity>>

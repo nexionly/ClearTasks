@@ -9,4 +9,10 @@
     <color name="widget_text_secondary">#5E6562</color>
     <color name="widget_overdue">#C44536</color>
     <color name="widget_divider">#ECE7DF</color>
+    <color name="widget_note_default">#FFFDF9</color>
+    <color name="widget_note_sage">#E4F2EC</color>
+    <color name="widget_note_sand">#F6EFE0</color>
+    <color name="widget_note_apricot">#FBEDE2</color>
+    <color name="widget_note_mist">#E6EFF6</color>
+    <color name="widget_note_lavender">#F0EBF6</color>
 </resources>

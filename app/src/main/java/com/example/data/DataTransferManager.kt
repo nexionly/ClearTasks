@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import com.example.widget.NotesWidgetUpdater
 import com.example.widget.TasksWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -370,6 +371,7 @@ class DataTransferManager(
             }
 
             TasksWidgetUpdater.notifyAllWidgets(appContext)
+            NotesWidgetUpdater.notifyAllWidgets(appContext)
 
             ImportSummary(
                 listsImported = listsImported,
